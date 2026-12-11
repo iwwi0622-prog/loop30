@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Loop 30" />
+  <meta name="theme-color" content="#F6F6F1" />
+  <title>Loop 30 *</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-outer: #E9E9E3;
+      --bg-paper: #F6F6F1;
+      --ink: #12332E;
+      --stone: #8A908A;
+      --yellow: #F7EC28;
+      --mint: #22D87A;
+      --warm-stone: #E0DDD5;
+      --vermilion: #F24E22;
+      --cream: #FFFDF7;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: var(--bg-outer);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Inter", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 桌面端手机画框 */
+    .app-frame {
+      width: 100%;
+      max-width: 420px;
+      height: 100dvh;
+      max-height: 880px;
+      background-color: var(--bg-paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (max-width: 459px) {
+      html, body {
+        background-color: var(--bg-paper);
+      }
+      .app-frame {
+        max-width: none;
+        max-height: none;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      .sheet-overlay {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+    }
+
+    /* 同步状态脉冲与弹窗 */
+    @keyframes syncPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.55; }
+    }
+    .sync-dot-pulse {
+      animation: syncPulse 1.2s ease-in-out infinite;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background-color: rgba(18, 51, 46, 0.32);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background-color: var(--cream);
+      border: 1.5px solid rgba(18, 51, 46, 0.1);
+      border-radius: 26px;
+      padding: 20px;
+      box-shadow: 0 22px 48px rgba(18, 51, 46, 0.18);
+      transform: translateY(10px) scale(0.97);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    @media (min-width: 460px) {
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      .app-frame {
+        border-radius: 38px;
+        box-shadow: 0 28px 70px rgba(18, 51, 46, 0.12), 0 0 0 1px rgba(18, 51, 46, 0.06);
+      }
+    }
+
+    /* 堆叠卡片容器与物理弹簧动效 */
+    .deck-stage {
+      position: relative;
+      flex: 1;
+      min-height: 410px;
+      margin: 6px 18px 14px;
+    }
+
+    .deck-card {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-radius: 28px;
+      border: 1.5px solid rgba(18, 51, 46, 0.08);
+      transition:
+        top 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.38s ease,
+        color 0.38s ease,
+        box-shadow 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: top, transform;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .deck-card[data-slot="0"] {
+      top: 0px;
+      height: calc(100% - 108px);
+      transform: scale(0.935);
+      transform-origin: top center;
+      z-index: 10;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(18, 51, 46, 0.04);
+    }
+
+    .deck-card[data-slot="1"] {
+      top: 52px;
+      height: calc(100% - 108px);
+      transform: scale(0.968);
+      transform-origin: top center;
+      z-index: 20;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(18, 51, 46, 0.06);
+    }
+
+    .deck-card[data-slot="2"] {
+      top: 108px;
+      height: calc(100% - 108px);
+      transform: scale(1);
+      transform-origin: top center;
+      z-index: 30;
+      box-shadow: 0 18px 38px rgba(18, 51, 46, 0.11);
+    }
+
+    .deck-card .card-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: opacity 0.24s ease;
+    }
+
+    .deck-card[data-slot="0"] .card-body,
+    .deck-card[data-slot="1"] .card-body {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .deck-card[data-slot="2"] .card-body {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 卡片 3 盖章前后状态 */
+    .card-closure-pending {
+      background-color: var(--warm-stone);
+      color: var(--ink);
+    }
+    .card-closure-done {
+      background-color: var(--vermilion);
+      color: var(--cream);
+    }
+
+    /* 底部刻度尺 */
+    .ruler-viewport {
+      position: relative;
+      overflow: hidden;
+      height: 44px;
+      flex: 1;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .ruler-viewport:active {
+      cursor: grabbing;
+    }
+    .ruler-track {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      display: flex;
+      align-items: flex-end;
+      padding-bottom: 6px;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .ruler-track.dragging {
+      transition: none;
+    }
+    .ruler-tick {
+      width: 14px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    /* 动效 */
+    @keyframes catBob {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-3px) rotate(1.2deg); }
+    }
+    .anim-running {
+      animation: catBob 2.2s ease-in-out infinite;
+    }
+
+    @keyframes stampPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.16) rotate(-6deg); }
+      70% { transform: scale(0.95) rotate(2deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    .anim-stamp {
+      animation: stampPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes breatheRing {
+      0%, 100% { transform: scale(0.92); opacity: 0.45; }
+      50% { transform: scale(1.08); opacity: 0.9; }
+    }
+    .anim-breathe {
+      animation: breatheRing 4.2s ease-in-out infinite;
+    }
+
+    /* 抽屉/弹窗过渡 */
+    .sheet-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background-color: var(--bg-paper);
+      transform: translateY(100%);
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+    }
+    .sheet-overlay.open {
+      transform: translateY(0);
+    }
+
+    /* 隐藏滚动条 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 胶带贴纸条 */
+    .tape-strip {
+      position: absolute;
+      top: -6px;
+      left: 16px;
+      width: 34px;
+      height: 11px;
+      border-radius: 2px;
+      transform: rotate(-4deg);
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="app" class="app-frame">
+
+    <!-- ==================== 极简顶栏 ==================== -->
+    <header class="px-5 pt-5 pb-2 flex items-center justify-between shrink-0">
+      <div>
+        <div class="flex items-center gap-1">
+          <h1 class="text-[22px] font-black tracking-tight leading-none text-[#12332E]">Loop 30</h1>
+          <!-- 手绘有机星号 * -->
+          <svg class="w-4 h-4 -mt-2 text-[#F24E22]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+            <path d="M12 3.5 C12.3 9, 11.7 15, 12 20.5"/>
+            <path d="M4.5 8 C9.5 10.5, 14.5 13.5, 19.5 16"/>
+            <path d="M19.5 7.5 C14.5 10.8, 9.5 13.8, 4.5 16.5"/>
+          </svg>
+        </div>
+        <p id="headerSubline" class="text-[12px] font-semibold text-[#8A908A] mt-1 tabular-nums tracking-wide">Day 01 · 觉察</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- 云同步状态小圆点（灰/绿/黄） -->
+        <button id="openSyncBtn" aria-label="云端同步设置" title="云端同步" class="w-8 h-8 rounded-full bg-white border border-[#12332E]/10 flex items-center justify-center active:scale-95 transition shadow-[0_1px_2px_rgba(18,51,46,0.04)]">
+          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-[#A3A8A3] transition-colors"></span>
+        </button>
+        <!-- 2m 复位胶囊 -->
+        <button id="openResetBtn" class="h-8 px-3 rounded-full bg-white border border-[#12332E]/10 text-[12px] font-bold text-[#12332E] flex items-center gap-1.5 active:scale-95 transition shadow-[0_1px_2px_rgba(18,51,46,0.04)]">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#F24E22]"></span>
+          <span>2m</span>
+        </button>
+        <!-- 复制 4 行复盘图标按钮 -->
+        <button id="copyLogBtn" aria-label="复制复盘" class="w-8 h-8 rounded-full bg-white border border-[#12332E]/10 text-[#12332E] flex items-center justify-center active:scale-95 transition shadow-[0_1px_2px_rgba(18,51,46,0.04)]">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <rect x="9" y="9" width="11" height="11" rx="2.5"/>
+            <path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 主视图：三层堆叠彩卡 ==================== -->
+    <main class="deck-stage" id="deckStage">
+
+      <!-- CARD 0: 锚点启动 (Acid Lemon Yellow #F7EC28) -->
+      <article id="card-0" data-card-index="0" data-slot="2" class="deck-card bg-[#F7EC28] text-[#12332E] px-5 pt-4 pb-5">
+        <!-- 顶部标题栏（折叠时可见） -->
+        <div class="flex items-center justify-between shrink-0 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[15px] font-extrabold tracking-tight">锚点启动</span>
+            <span id="c0-status-dot" class="w-2 h-2 rounded-full bg-[#12332E]/20 transition-colors"></span>
+          </div>
+          <span id="c0-peek-badge" class="text-[11px] font-bold tabular-nums opacity-65">15m</span>
+        </div>
+
+        <!-- 展开内容 -->
+        <div class="card-body">
+          <!-- 上部：极简任务输入 + 圆形芯片 + 三点时间条 -->
+          <div class="space-y-2.5">
+            <input id="c0-task" type="text" placeholder="写个小任务..." maxlength="32"
+              class="w-full bg-transparent text-[15px] font-semibold text-[#12332E] placeholder-[#12332E]/40 focus:outline-none border-b border-transparent focus:border-[#12332E]/20 pb-0.5 transition" />
+
+            <!-- Music OS 风格圆形胶囊芯片 -->
+            <div class="flex items-center gap-2">
+              <button data-dur="5" class="dur-chip w-9 h-9 rounded-full text-[11px] font-extrabold tabular-nums flex items-center justify-center transition active:scale-90 bg-white/55 text-[#12332E]">5m</button>
+              <button data-dur="15" class="dur-chip w-9 h-9 rounded-full text-[11px] font-extrabold tabular-nums flex items-center justify-center transition active:scale-90 bg-[#12332E] text-[#F7EC28]">15m</button>
+              <button data-dur="25" class="dur-chip w-9 h-9 rounded-full text-[11px] font-extrabold tabular-nums flex items-center justify-center transition active:scale-90 bg-white/55 text-[#12332E]">25m</button>
+              <button id="c0-idea-btn" title="记录念头时间" class="w-9 h-9 rounded-full text-[12px] font-extrabold flex items-center justify-center transition active:scale-90 bg-[#FFFDF7] text-[#F24E22] border border-[#12332E]/10 ml-auto">念</button>
+            </div>
+
+            <!-- 单行三点时间条 -->
+            <div class="flex items-center gap-3 text-[11px] font-mono font-bold tabular-nums text-[#12332E]/70 pt-0.5">
+              <span>念 <b id="c0-t-idea" class="text-[#12332E]">--:--</b></span>
+              <span>起 <b id="c0-t-start" class="text-[#12332E]">--:--</b></span>
+              <span>停 <b id="c0-t-stop" class="text-[#12332E]">--:--</b></span>
+            </div>
+          </div>
+
+          <!-- 中部：手绘条纹篮子小猫 SVG -->
+          <div class="flex items-center justify-center my-auto py-1">
+            <svg id="svg-cat" class="w-36 h-28 overflow-visible" viewBox="0 0 160 120" fill="none">
+              <!-- 红线小尾巴装饰 -->
+              <path d="M126 78 C142 74, 146 58, 136 52 C129 48, 126 57, 133 61" stroke="#F24E22" stroke-width="2.2" stroke-linecap="round"/>
+              <!-- 篮子底座 -->
+              <path d="M28 74 C28 98, 48 106, 80 106 C112 106, 132 98, 132 74 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 篮子条纹 -->
+              <path d="M46 76 L50 102 M64 76 L66 105 M82 76 L82 106 M100 76 L98 105 M116 76 L112 101" stroke="#F24E22" stroke-width="2.2" stroke-linecap="round"/>
+              <!-- 篮子边缘 -->
+              <rect x="24" y="66" width="112" height="12" rx="6" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3"/>
+              <!-- 蜷缩的白猫身体 -->
+              <path d="M44 66 C44 46, 66 38, 90 42 C108 45, 118 54, 118 66 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 猫耳朵 -->
+              <path d="M52 46 L48 31 L63 40" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <path d="M74 39 L84 28 L87 41" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 闭着的惬意小眼睛 -->
+              <path d="M56 54 Q60 58 64 54" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M72 54 Q76 58 80 54" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+              <!-- 小粉红/朱红鼻头与腮红 -->
+              <circle cx="68" cy="58" r="1.6" fill="#F24E22"/>
+              <path d="M98 52 C104 50, 108 56, 104 61" stroke="#12332E" stroke-width="2" stroke-linecap="round"/>
+              <!-- 小睡意 Zzz -->
+              <path d="M104 30 L111 30 L104 37 L111 37" stroke="#12332E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <!-- 底部：左下大箭头按钮 + 右下超大数字 -->
+          <div class="flex items-end justify-between">
+            <div class="flex items-center gap-2">
+              <button id="c0-play-btn" aria-label="开始或暂停" class="w-14 h-14 rounded-2xl bg-[#12332E] text-[#F7EC28] flex items-center justify-center active:scale-92 transition shadow-sm">
+                <svg id="c0-play-icon" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M5 12h14M13 6l6 6-6 6"/>
+                </svg>
+              </button>
+              <button id="c0-reset-btn" aria-label="重置" class="w-9 h-9 rounded-full bg-white/50 text-[#12332E] flex items-center justify-center active:scale-90 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+              </button>
+            </div>
+            <div id="c0-timer" class="text-[52px] font-black leading-none tracking-tighter tabular-nums text-[#12332E]">15:00</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 1: 10m 断AI (Emerald Mint #22D87A) -->
+      <article id="card-1" data-card-index="1" data-slot="1" class="deck-card bg-[#22D87A] text-[#12332E] px-5 pt-4 pb-5">
+        <div class="flex items-center justify-between shrink-0 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[15px] font-extrabold tracking-tight">10m 断AI</span>
+            <span id="c1-status-dot" class="w-2 h-2 rounded-full bg-[#12332E]/20 transition-colors"></span>
+          </div>
+          <span id="c1-peek-badge" class="text-[11px] font-bold tabular-nums opacity-65">10:00</span>
+        </div>
+
+        <div class="card-body">
+          <!-- 上部：状态胶囊 + 无评判滑坡标签 -->
+          <div class="space-y-2.5">
+            <div class="flex items-center gap-2">
+              <button id="c1-raw-btn" class="h-9 px-3.5 rounded-full text-[12px] font-extrabold transition active:scale-95 bg-white/75 text-[#12332E]">纯手搓</button>
+              <button id="c1-slip-btn" class="h-9 px-3.5 rounded-full text-[12px] font-extrabold transition active:scale-95 bg-[#12332E]/10 text-[#12332E]">滑坡?</button>
+            </div>
+
+            <!-- 展开的滑坡微标签 -->
+            <div id="c1-slip-drawer" class="hidden flex items-center gap-1.5 flex-wrap pt-0.5">
+              <button data-slip="外包" class="slip-chip h-7 px-3 rounded-full text-[11px] font-bold bg-white/60 text-[#12332E] transition active:scale-95">外包</button>
+              <button data-slip="冻结" class="slip-chip h-7 px-3 rounded-full text-[11px] font-bold bg-white/60 text-[#12332E] transition active:scale-95">冻结</button>
+              <button data-slip="开坑" class="slip-chip h-7 px-3 rounded-full text-[11px] font-bold bg-white/60 text-[#12332E] transition active:scale-95">开坑</button>
+              <button id="c1-sos-shortcut" class="h-7 px-3 rounded-full text-[11px] font-extrabold bg-[#F24E22] text-[#FFFDF7] transition active:scale-95 ml-auto">2m复位</button>
+            </div>
+          </div>
+
+          <!-- 中部：手绘提红线小兔 SVG -->
+          <div class="flex items-center justify-center my-auto py-1">
+            <svg id="svg-bunny" class="w-36 h-32 overflow-visible" viewBox="0 0 160 130" fill="none">
+              <!-- 缠绕的红线 -->
+              <path d="M102 72 C122 66, 136 78, 126 92 C118 103, 102 92, 114 82 C125 73, 144 82, 142 98" stroke="#F24E22" stroke-width="2.4" stroke-linecap="round"/>
+              <!-- 兔耳朵 -->
+              <path d="M64 46 C58 22, 68 12, 74 22 C78 30, 75 42, 74 48" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <path d="M80 46 C84 20, 96 14, 98 26 C99 34, 91 44, 88 49" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 兔头与圆润身体 -->
+              <path d="M54 78 C48 64, 56 46, 76 46 C94 46, 102 60, 98 76 C104 86, 102 106, 80 108 C56 110, 48 94, 54 78 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 小圆尾巴 -->
+              <circle cx="48" cy="96" r="7" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3"/>
+              <!-- 表情 -->
+              <circle cx="71" cy="60" r="2" fill="#12332E"/>
+              <circle cx="85" cy="60" r="2" fill="#12332E"/>
+              <path d="M76 65 L78 67 L80 65" stroke="#F24E22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 小手捧着红线 -->
+              <path d="M84 78 C92 74, 100 74, 104 78 C100 84, 92 84, 86 82" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <!-- 底部：左下播放 + 右下超大倒计时 -->
+          <div class="flex items-end justify-between">
+            <div class="flex items-center gap-2">
+              <button id="c1-play-btn" aria-label="开始或暂停" class="w-14 h-14 rounded-2xl bg-[#12332E] text-[#22D87A] flex items-center justify-center active:scale-92 transition shadow-sm">
+                <svg id="c1-play-icon" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M5 12h14M13 6l6 6-6 6"/>
+                </svg>
+              </button>
+              <button id="c1-reset-btn" aria-label="重置" class="w-9 h-9 rounded-full bg-white/50 text-[#12332E] flex items-center justify-center active:scale-90 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+              </button>
+            </div>
+            <div id="c1-timer" class="text-[52px] font-black leading-none tracking-tighter tabular-nums text-[#12332E]">10:00</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 2: 今日闭环 (Warm Stone #E0DDD5 -> Vermilion #F24E22) -->
+      <article id="card-2" data-card-index="2" data-slot="0" class="deck-card card-closure-pending px-5 pt-4 pb-5">
+        <div class="flex items-center justify-between shrink-0 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[15px] font-extrabold tracking-tight">今日闭环</span>
+            <span id="c2-status-dot" class="w-2 h-2 rounded-full bg-current opacity-25 transition-opacity"></span>
+          </div>
+          <span id="c2-peek-badge" class="text-[11px] font-bold tabular-nums opacity-65">01</span>
+        </div>
+
+        <div class="card-body">
+          <!-- 上部：极简单行输入 -->
+          <div>
+            <input id="c2-task" type="text" placeholder="今天关掉的小环..." maxlength="32"
+              class="w-full bg-transparent text-[15px] font-semibold text-current placeholder-current/45 focus:outline-none border-b border-transparent focus:border-current/25 pb-0.5 transition" />
+          </div>
+
+          <!-- 中部：手绘叼红线小鸟 SVG -->
+          <div class="flex items-center justify-center my-auto py-1">
+            <svg id="svg-bird" class="w-36 h-28 overflow-visible" viewBox="0 0 160 120" fill="none">
+              <!-- 小红线与星芒 -->
+              <path d="M114 48 C126 42, 134 52, 128 62 C123 70, 136 74, 144 68" stroke="#F24E22" stroke-width="2.4" stroke-linecap="round"/>
+              <path id="bird-sparkle" d="M136 30 L136 38 M132 34 L140 34" stroke="#F7EC28" stroke-width="2.4" stroke-linecap="round" class="opacity-0 transition-opacity"/>
+              <!-- 小脚 -->
+              <path d="M70 92 L68 104 M64 104 L73 104 M86 92 L88 104 M84 104 L93 104" stroke="#12332E" stroke-width="2.3" stroke-linecap="round"/>
+              <!-- 圆滚滚小鸟身体 -->
+              <path d="M40 66 C44 46, 62 34, 84 36 C100 37, 108 46, 108 58 C108 82, 92 94, 72 94 C52 94, 38 82, 40 66 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 小尾巴 -->
+              <path d="M41 68 L26 60 L32 74 L24 78 L42 78" fill="#FFFFFF" stroke="#12332E" stroke-width="2.3" stroke-linejoin="round"/>
+              <!-- 小翅膀 -->
+              <path d="M62 64 C72 60, 86 64, 84 74 C82 80, 68 80, 62 72" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+              <!-- 嘴巴与眼睛 -->
+              <path d="M107 48 L117 51 L107 55" fill="#F7EC28" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+              <circle cx="94" cy="49" r="2.2" fill="#12332E"/>
+            </svg>
+          </div>
+
+          <!-- 底部：左下盖章打勾按钮 + 右下大数字/DONE -->
+          <div class="flex items-end justify-between">
+            <button id="c2-stamp-btn" aria-label="关环盖章" class="w-14 h-14 rounded-2xl bg-[#12332E] text-[#FFFDF7] flex items-center justify-center active:scale-92 transition shadow-sm">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                <path d="M5 13l4 4L19 7"/>
+              </svg>
+            </button>
+            <div id="c2-big-num" class="text-[52px] font-black leading-none tracking-tighter tabular-nums">01</div>
+          </div>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- ==================== 底部触控刻度盘导航 ==================== -->
+    <footer class="px-4 pb-4 pt-1 shrink-0">
+      <div class="bg-white/90 backdrop-blur-md border border-[#12332E]/8 rounded-[24px] h-[58px] px-2 flex items-center gap-1 shadow-[0_6px_24px_rgba(18,51,46,0.06)]">
+
+        <!-- 左：停机坪按钮 -->
+        <button id="openParkingBtn" aria-label="停机坪" class="relative w-11 h-11 rounded-2xl flex items-center justify-center text-[#12332E] hover:bg-[#F6F6F1] active:scale-92 transition shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <rect x="4" y="4" width="16" height="16" rx="4"/>
+            <path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>
+          </svg>
+          <span id="parkingBadgeDot" class="hidden absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#F24E22]"></span>
+        </button>
+
+        <!-- 中：可拖拽刻度尺 (Day 01 - Day 30) -->
+        <div id="rulerViewport" class="ruler-viewport" title="左右拖动切换天数">
+          <!-- 顶部当前天数标签 -->
+          <div id="rulerLabel" class="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 text-[10px] font-extrabold text-[#12332E] bg-white/90 px-1.5 rounded-full tabular-nums z-20">Day 01</div>
+          <!-- 居中朱红指针 -->
+          <div class="pointer-events-none absolute top-4 bottom-1 left-1/2 -translate-x-1/2 w-[2px] bg-[#F24E22] rounded-full z-20"></div>
+          <!-- 刻度轨道 -->
+          <div id="rulerTrack" class="ruler-track"></div>
+        </div>
+
+        <!-- 右：贴纸册按钮 -->
+        <button id="openAlbumBtn" aria-label="贴纸册" class="w-11 h-11 rounded-2xl flex items-center justify-center text-[#12332E] hover:bg-[#F6F6F1] active:scale-92 transition shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <rect x="4" y="4" width="7" height="7" rx="2"/>
+            <rect x="13" y="4" width="7" height="7" rx="2"/>
+            <rect x="4" y="13" width="7" height="7" rx="2"/>
+            <circle cx="16.5" cy="16.5" r="3.5"/>
+          </svg>
+        </button>
+
+      </div>
+    </footer>
+
+    <!-- ==================== 视图 2：停机坪 Sheet ==================== -->
+    <section id="parkingSheet" class="sheet-overlay">
+      <div class="px-5 pt-5 pb-3 flex items-center justify-between shrink-0">
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-[20px] font-black text-[#12332E]">停机坪</h2>
+          <span id="parkingCountLabel" class="text-[12px] font-bold text-[#8A908A] tabular-nums">0</span>
+        </div>
+        <button id="closeParkingBtn" class="w-9 h-9 rounded-full bg-white border border-[#12332E]/10 flex items-center justify-center text-[#12332E] active:scale-92 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <!-- 单行胶囊输入 -->
+      <form id="parkingForm" class="px-5 pb-4 shrink-0">
+        <div class="flex items-center gap-2 bg-white rounded-full p-1.5 pl-4 border border-[#12332E]/10 shadow-[0_2px_8px_rgba(18,51,46,0.03)]">
+          <input id="parkingInput" type="text" placeholder="先停在这，24h后再看..." maxlength="40" required
+            class="flex-1 bg-transparent text-[14px] font-medium text-[#12332E] placeholder-[#8A908A] focus:outline-none" />
+          <button type="submit" class="w-9 h-9 rounded-full bg-[#12332E] text-[#F7EC28] text-lg font-bold flex items-center justify-center active:scale-90 transition shrink-0">+</button>
+        </div>
+      </form>
+
+      <!-- 纸条卡片列表 -->
+      <div id="parkingList" class="flex-1 overflow-y-auto no-scrollbar px-5 pb-8 space-y-3.5 pt-1">
+        <!-- JS 渲染 -->
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：30天贴纸册 Sheet ==================== -->
+    <section id="albumSheet" class="sheet-overlay">
+      <div class="px-5 pt-5 pb-4 flex items-center justify-between shrink-0">
+        <div class="flex items-baseline gap-2">
+          <h2 class="text-[20px] font-black text-[#12332E]">贴纸册</h2>
+          <span id="albumCountLabel" class="text-[12px] font-bold text-[#8A908A] tabular-nums">0 / 30</span>
+        </div>
+        <button id="closeAlbumBtn" class="w-9 h-9 rounded-full bg-white border border-[#12332E]/10 flex items-center justify-center text-[#12332E] active:scale-92 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <!-- 5 列 30 天贴纸网格 -->
+      <div class="flex-1 overflow-y-auto no-scrollbar px-5 pb-8">
+        <div id="albumGrid" class="grid grid-cols-5 gap-2.5">
+          <!-- JS 渲染 30 格 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 弹窗：2m 复位 ==================== -->
+    <section id="resetOverlay" class="sheet-overlay bg-[#FFFDF7]">
+      <div class="px-5 pt-5 flex justify-end shrink-0">
+        <button id="closeResetBtn" class="w-9 h-9 rounded-full bg-[#F6F6F1] flex items-center justify-center text-[#12332E] active:scale-92 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 flex flex-col items-center justify-center px-6 pb-12 space-y-8">
+        <!-- 呼吸圆环 + 瞌睡小猫 -->
+        <div class="relative w-44 h-44 flex items-center justify-center">
+          <div class="anim-breathe absolute inset-0 rounded-full bg-[#F7EC28]/35"></div>
+          <div class="relative w-32 h-32 rounded-full bg-white border-2 border-[#12332E]/10 flex items-center justify-center shadow-sm">
+            <svg class="w-24 h-20" viewBox="0 0 120 90" fill="none">
+              <path d="M24 68 C24 44, 44 34, 64 36 C82 38, 94 48, 94 68 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M34 42 L30 24 L46 35" fill="#FFFFFF" stroke="#12332E" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M58 35 L68 23 L72 37" fill="#FFFFFF" stroke="#12332E" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M40 52 Q44 56 48 52" stroke="#12332E" stroke-width="2.3" stroke-linecap="round"/>
+              <path d="M56 52 Q60 56 64 52" stroke="#12332E" stroke-width="2.3" stroke-linecap="round"/>
+              <circle cx="52" cy="57" r="2" fill="#F24E22"/>
+              <path d="M94 64 C104 60, 108 48, 100 44" stroke="#F24E22" stroke-width="2.3" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <p class="text-[16px] font-extrabold tracking-wide text-[#12332E]">不自责 · 先画三笔</p>
+
+        <div id="resetTimerDisplay" class="text-[64px] font-black leading-none tracking-tighter tabular-nums text-[#12332E]">02:00</div>
+
+        <button id="resetActionBtn" class="h-13 px-10 py-3.5 rounded-full bg-[#12332E] text-[#FFFDF7] text-[15px] font-extrabold active:scale-95 transition shadow-md">
+          开始
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 弹窗：GitHub Gist 云同步 ==================== -->
+    <div id="syncModal" class="modal-backdrop" aria-hidden="true">
+      <div class="modal-card space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="syncModalDot" class="w-2.5 h-2.5 rounded-full bg-[#A3A8A3]"></span>
+            <h3 class="text-[16px] font-black text-[#12332E]">Gist 云同步</h3>
+          </div>
+          <button id="closeSyncBtn" aria-label="关闭" class="w-8 h-8 rounded-full bg-[#F6F6F1] flex items-center justify-center text-[#12332E] active:scale-92 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div id="syncStatusText" class="text-[12px] font-semibold text-[#8A908A] leading-relaxed bg-[#F6F6F1] rounded-2xl px-3.5 py-2.5">
+          未配置 Token，当前仅保存在本机浏览器。
+        </div>
+
+        <form id="syncForm" class="space-y-3">
+          <div class="space-y-1.5">
+            <label for="syncTokenInput" class="block text-[11px] font-extrabold text-[#12332E]/70">
+              GitHub Personal Access Token（仅需 gist 权限）
+            </label>
+            <div class="flex items-center gap-1.5 bg-white rounded-xl border border-[#12332E]/15 px-3 py-2 focus-within:border-[#12332E]">
+              <input id="syncTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_xxxxxxxxxxxx"
+                class="flex-1 min-w-0 bg-transparent text-[13px] font-mono text-[#12332E] placeholder-[#8A908A]/70 focus:outline-none" />
+              <button type="button" id="toggleTokenVisBtn" class="text-[11px] font-bold text-[#8A908A] px-1">显示</button>
+            </div>
+            <p class="text-[11px] text-[#8A908A] leading-snug">
+              前往 <a href="https://github.com/settings/tokens/new?description=Loop30%20Sync&scopes=gist" target="_blank" rel="noopener" class="underline text-[#12332E] font-bold">GitHub 生成 Token</a>，仅勾选 <code class="font-mono text-[#12332E]">gist</code> 即可。
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <button type="submit" id="syncSaveBtn" class="flex-1 h-10 rounded-full bg-[#12332E] text-[#F7EC28] text-[13px] font-extrabold active:scale-95 transition">
+              保存并同步
+            </button>
+            <button type="button" id="syncNowBtn" class="hidden h-10 px-3.5 rounded-full bg-[#F6F6F1] border border-[#12332E]/10 text-[#12332E] text-[12px] font-extrabold active:scale-95 transition">
+              立即同步
+            </button>
+          </div>
+
+          <div id="syncFooterActions" class="hidden flex items-center justify-between pt-1 text-[11px] font-bold text-[#8A908A]">
+            <a id="syncGistLink" href="#" target="_blank" rel="noopener" class="underline hover:text-[#12332E]">查看私有 Gist</a>
+            <button type="button" id="syncClearBtn" class="text-[#F24E22] hover:underline">退出同步</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 极简 Toast -->
+    <div id="toast" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-[70] opacity-0 transition-opacity duration-200 bg-[#12332E] text-[#FFFDF7] text-[12px] font-bold px-4 py-2 rounded-full shadow-lg">
+      已复制 *
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== 本地存储与核心状态 ====================
+    const STORAGE_KEY = 'loop30_v2_state';
+    const SYNC_TOKEN_KEY = 'loop30_gh_token';
+    const SYNC_GIST_ID_KEY = 'loop30_gh_gist_id';
+    const GIST_DESC = 'loop30-sync-data';
+    const GIST_FILENAME = 'loop30.json';
+
+    function defaultDay(day) {
+      return {
+        day,
+        task: '',
+        duration: 15,
+        ideaTime: '',
+        startTime: '',
+        stopTime: '',
+        anchorDone: false,
+        agencyDone: false,
+        slipped: false,
+        slipTags: [],
+        closureTask: '',
+        closureDone: false
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            currentDay: parsed.currentDay || 1,
+            activeCard: typeof parsed.activeCard === 'number' ? parsed.activeCard : 0,
+            days: parsed.days || {},
+            parked: parsed.parked || [],
+            updated_at: typeof parsed.updated_at === 'number' ? parsed.updated_at : 0
+          };
+        }
+      } catch (e) {}
+      return { currentDay: 1, activeCard: 0, days: {}, parked: [], updated_at: 0 };
+    }
+
+    const appState = loadState();
+
+    function saveState(syncToCloud = true) {
+      if (syncToCloud) {
+        appState.updated_at = Date.now();
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+      if (syncToCloud) {
+        scheduleCloudPush();
+      }
+    }
+
+    function getDay(d = appState.currentDay) {
+      if (!appState.days[d]) appState.days[d] = defaultDay(d);
+      return appState.days[d];
+    }
+
+    // ==================== 工具函数 ====================
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function nowHHMM(offsetMin = 0) {
+      const dt = new Date(Date.now() + offsetMin * 60000);
+      return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+    }
+
+    function fmtMMSS(sec) {
+      return `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
+    }
+
+    function stageName(day) {
+      if (day <= 7) return '觉察';
+      if (day <= 14) return '脱敏';
+      if (day <= 21) return '闭环';
+      return '固化';
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      t.classList.add('opacity-100');
+      clearTimeout(t._tid);
+      t._tid = setTimeout(() => {
+        t.classList.remove('opacity-100');
+        t.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    function escHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // ==================== 6 款手绘墨水迷你贴纸 SVG ====================
+    const STICKERS = [
+      // 0: 小猫
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M14 42 C14 26, 22 20, 30 20 C38 20, 46 26, 46 42 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M18 24 L15 12 L26 20 M42 24 L45 12 L34 20" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M22 31 Q25 34 28 31 M32 31 Q35 34 38 31" stroke="#12332E" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="30" cy="35" r="1.8" fill="#F24E22"/>
+      </svg>`,
+      // 1: 小兔
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M22 26 C18 12, 24 8, 27 16 L28 26 M38 26 C42 12, 36 8, 33 16 L32 26" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <circle cx="30" cy="36" r="13" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2"/>
+        <circle cx="25" cy="34" r="1.7" fill="#12332E"/><circle cx="35" cy="34" r="1.7" fill="#12332E"/>
+        <path d="M28 38 L30 40 L32 38" stroke="#F24E22" stroke-width="2" stroke-linecap="round"/>
+      </svg>`,
+      // 2: 小鸟
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M16 34 C18 22, 26 18, 36 20 C44 22, 46 30, 44 38 C42 44, 34 46, 26 46 C18 46, 14 40, 16 34 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2"/>
+        <path d="M44 26 L51 28 L44 31" fill="#F7EC28" stroke="#12332E" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="38" cy="27" r="1.8" fill="#12332E"/>
+        <path d="M49 29 C54 32, 54 38, 49 41" stroke="#F24E22" stroke-width="2" stroke-linecap="round"/>
+      </svg>`,
+      // 3: 小狗
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M18 24 C11 26, 10 38, 16 40 C19 41, 20 34, 20 30" fill="#F7EC28" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M42 24 C49 26, 50 38, 44 40 C41 41, 40 34, 40 30" fill="#F7EC28" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <rect x="18" y="18" width="24" height="26" rx="11" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2"/>
+        <circle cx="25" cy="29" r="1.8" fill="#12332E"/><circle cx="35" cy="29" r="1.8" fill="#12332E"/>
+        <ellipse cx="30" cy="34" rx="3" ry="2" fill="#12332E"/>
+      </svg>`,
+      // 4: 小茶杯
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M24 14 C22 18, 26 20, 24 23 M34 12 C32 16, 36 18, 34 22" stroke="#F24E22" stroke-width="2" stroke-linecap="round"/>
+        <path d="M16 26 H40 V38 C40 44, 35 48, 28 48 C21 48, 16 44, 16 38 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M40 30 H44 C47 30, 48 33, 48 35 C48 38, 46 40, 40 40" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="28" cy="37" r="3" fill="#22D87A"/>
+      </svg>`,
+      // 5: 小花芽
+      `<svg viewBox="0 0 60 60" fill="none" class="w-11 h-11">
+        <path d="M30 48 V30" stroke="#12332E" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M30 42 C22 42, 18 36, 22 34 C26 32, 29 36, 30 40" fill="#22D87A" stroke="#12332E" stroke-width="2"/>
+        <circle cx="30" cy="20" r="6" fill="#FFFFFF" stroke="#12332E" stroke-width="2"/>
+        <circle cx="22" cy="26" r="5.5" fill="#FFFFFF" stroke="#12332E" stroke-width="2"/>
+        <circle cx="38" cy="26" r="5.5" fill="#FFFFFF" stroke="#12332E" stroke-width="2"/>
+        <circle cx="30" cy="25" r="4" fill="#F24E22"/>
+      </svg>`
+    ];
+
+    // ==================== 计时器状态 ====================
+    const t0 = { total: 15 * 60, rem: 15 * 60, running: false, id: null };
+    const t1 = { total: 10 * 60, rem: 10 * 60, running: false, id: null };
+    const tReset = { total: 2 * 60, rem: 2 * 60, running: false, id: null };
+
+    // ==================== 堆叠卡片切换 ====================
+    function setActiveCard(idx, shouldSave = true) {
+      appState.activeCard = idx;
+      if (shouldSave) saveState(false);
+      // 安排槽位：active -> slot 2，另外两张依次排在 slot 0 和 slot 1
+      const others = [0, 1, 2].filter(i => i !== idx);
+      document.getElementById(`card-${others[0]}`).dataset.slot = '0';
+      document.getElementById(`card-${others[1]}`).dataset.slot = '1';
+      document.getElementById(`card-${idx}`).dataset.slot = '2';
+    }
+
+    [0, 1, 2].forEach(idx => {
+      document.getElementById(`card-${idx}`).addEventListener('click', (e) => {
+        if (appState.activeCard !== idx) {
+          e.stopPropagation();
+          setActiveCard(idx);
+        }
+      });
+    });
+
+    // ==================== 渲染主界面 ====================
+    function renderAll() {
+      const d = getDay();
+      const dayStr = pad2(appState.currentDay);
+
+      // 顶栏
+      document.getElementById('headerSubline').textContent = `Day ${dayStr} · ${stageName(appState.currentDay)}`;
+
+      // 堆叠顺序
+      setActiveCard(appState.activeCard, false);
+
+      // ---- Card 0: 锚点启动 ----
+      const taskEl = document.getElementById('c0-task');
+      if (document.activeElement !== taskEl) taskEl.value = d.task || '';
+      document.getElementById('c0-t-idea').textContent = d.ideaTime || '--:--';
+      document.getElementById('c0-t-start').textContent = d.startTime || '--:--';
+      document.getElementById('c0-t-stop').textContent = d.stopTime || '--:--';
+      document.getElementById('c0-peek-badge').textContent = d.anchorDone ? '✓' : `${d.duration}m`;
+      document.getElementById('c0-status-dot').className = `w-2 h-2 rounded-full transition-colors ${d.anchorDone ? 'bg-[#12332E]' : 'bg-[#12332E]/20'}`;
+
+      document.querySelectorAll('.dur-chip').forEach(btn => {
+        const active = Number(btn.dataset.dur) === d.duration;
+        btn.className = `dur-chip w-9 h-9 rounded-full text-[11px] font-extrabold tabular-nums flex items-center justify-center transition active:scale-90 ${
+          active ? 'bg-[#12332E] text-[#F7EC28]' : 'bg-white/55 text-[#12332E]'
+        }`;
+      });
+
+      if (!t0.running) {
+        t0.total = d.duration * 60;
+        if (t0.rem > t0.total || t0.rem === 0) t0.rem = t0.total;
+      }
+      renderT0();
+
+      // ---- Card 1: 10m 断AI ----
+      document.getElementById('c1-status-dot').className = `w-2 h-2 rounded-full transition-colors ${d.agencyDone ? 'bg-[#12332E]' : 'bg-[#12332E]/20'}`;
+      document.getElementById('c1-peek-badge').textContent = d.agencyDone ? '✓' : fmtMMSS(t1.rem);
+
+      const rawBtn = document.getElementById('c1-raw-btn');
+      rawBtn.className = `h-9 px-3.5 rounded-full text-[12px] font-extrabold transition active:scale-95 ${
+        d.agencyDone ? 'bg-[#12332E] text-[#22D87A]' : 'bg-white/75 text-[#12332E]'
+      }`;
+      rawBtn.textContent = d.agencyDone ? '纯手搓 ✓' : '纯手搓';
+
+      const slipBtn = document.getElementById('c1-slip-btn');
+      slipBtn.className = `h-9 px-3.5 rounded-full text-[12px] font-extrabold transition active:scale-95 ${
+        d.slipped ? 'bg-[#12332E] text-[#FFFDF7]' : 'bg-[#12332E]/10 text-[#12332E]'
+      }`;
+      document.getElementById('c1-slip-drawer').classList.toggle('hidden', !d.slipped);
+
+      document.querySelectorAll('.slip-chip').forEach(ch => {
+        const on = (d.slipTags || []).includes(ch.dataset.slip);
+        ch.className = `slip-chip h-7 px-3 rounded-full text-[11px] font-bold transition active:scale-95 ${
+          on ? 'bg-[#12332E] text-[#22D87A]' : 'bg-white/60 text-[#12332E]'
+        }`;
+      });
+      renderT1();
+
+      // ---- Card 2: 今日闭环 ----
+      const c2Card = document.getElementById('card-2');
+      const c2Input = document.getElementById('c2-task');
+      if (document.activeElement !== c2Input) c2Input.value = d.closureTask || '';
+
+      c2Card.classList.toggle('card-closure-done', d.closureDone);
+      c2Card.classList.toggle('card-closure-pending', !d.closureDone);
+      document.getElementById('c2-status-dot').style.opacity = d.closureDone ? '1' : '0.25';
+      document.getElementById('c2-peek-badge').textContent = d.closureDone ? '✓' : dayStr;
+      document.getElementById('c2-big-num').textContent = d.closureDone ? 'DONE' : dayStr;
+      document.getElementById('bird-sparkle').style.opacity = d.closureDone ? '1' : '0';
+
+      const stampBtn = document.getElementById('c2-stamp-btn');
+      stampBtn.className = `w-14 h-14 rounded-2xl flex items-center justify-center active:scale-92 transition shadow-sm ${
+        d.closureDone ? 'bg-[#FFFDF7] text-[#F24E22]' : 'bg-[#12332E] text-[#FFFDF7]'
+      }`;
+
+      // 停机坪红点
+      document.getElementById('parkingBadgeDot').classList.toggle('hidden', appState.parked.length === 0);
+
+      // 刻度尺位置
+      updateRulerPosition(false);
+    }
+
+    function renderT0() {
+      document.getElementById('c0-timer').textContent = fmtMMSS(t0.rem);
+      document.getElementById('svg-cat').classList.toggle('anim-running', t0.running);
+      document.getElementById('c0-play-icon').innerHTML = t0.running
+        ? '<path d="M9 6v12M15 6v12"/>'
+        : '<path d="M5 12h14M13 6l6 6-6 6"/>';
+    }
+
+    function renderT1() {
+      document.getElementById('c1-timer').textContent = fmtMMSS(t1.rem);
+      document.getElementById('svg-bunny').classList.toggle('anim-running', t1.running);
+      document.getElementById('c1-play-icon').innerHTML = t1.running
+        ? '<path d="M9 6v12M15 6v12"/>'
+        : '<path d="M5 12h14M13 6l6 6-6 6"/>';
+    }
+
+    // ==================== Card 0 交互 ====================
+    document.getElementById('c0-task').addEventListener('input', (e) => {
+      getDay().task = e.target.value;
+      saveState();
+    });
+
+    document.querySelectorAll('.dur-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mins = Number(btn.dataset.dur);
+        const d = getDay();
+        d.duration = mins;
+        clearInterval(t0.id);
+        t0.running = false;
+        t0.total = mins * 60;
+        t0.rem = mins * 60;
+        saveState();
+        renderAll();
+      });
+    });
+
+    document.getElementById('c0-idea-btn').addEventListener('click', () => {
+      const d = getDay();
+      d.ideaTime = nowHHMM();
+      saveState();
+      renderAll();
+      showToast(`念头 ${d.ideaTime}`);
+    });
+
+    document.getElementById('c0-play-btn').addEventListener('click', () => {
+      if (t0.running) {
+        clearInterval(t0.id);
+        t0.running = false;
+        renderT0();
+        return;
+      }
+      const d = getDay();
+      if (t0.rem <= 0) t0.rem = t0.total;
+      if (!d.startTime) {
+        d.startTime = nowHHMM();
+        d.stopTime = nowHHMM(d.duration);
+        saveState();
+        renderAll();
+      }
+      t0.running = true;
+      renderT0();
+      t0.id = setInterval(() => {
+        t0.rem--;
+        if (t0.rem <= 0) {
+          t0.rem = 0;
+          clearInterval(t0.id);
+          t0.running = false;
+          getDay().anchorDone = true;
+          saveState();
+          renderAll();
+          showToast('到点必停 ✓');
+        } else {
+          renderT0();
+        }
+      }, 1000);
+    });
+
+    document.getElementById('c0-reset-btn').addEventListener('click', () => {
+      clearInterval(t0.id);
+      t0.running = false;
+      t0.rem = getDay().duration * 60;
+      renderT0();
+    });
+
+    // ==================== Card 1 交互 ====================
+    document.getElementById('c1-raw-btn').addEventListener('click', () => {
+      const d = getDay();
+      d.agencyDone = !d.agencyDone;
+      if (d.agencyDone) d.slipped = false;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('c1-slip-btn').addEventListener('click', () => {
+      const d = getDay();
+      d.slipped = !d.slipped;
+      if (d.slipped) d.agencyDone = false;
+      saveState();
+      renderAll();
+    });
+
+    document.querySelectorAll('.slip-chip').forEach(ch => {
+      ch.addEventListener('click', () => {
+        const d = getDay();
+        const tag = ch.dataset.slip;
+        d.slipTags = d.slipTags || [];
+        d.slipTags = d.slipTags.includes(tag) ? d.slipTags.filter(x => x !== tag) : [...d.slipTags, tag];
+        saveState();
+        renderAll();
+      });
+    });
+
+    document.getElementById('c1-sos-shortcut').addEventListener('click', openResetOverlay);
+
+    document.getElementById('c1-play-btn').addEventListener('click', () => {
+      if (t1.running) {
+        clearInterval(t1.id);
+        t1.running = false;
+        renderT1();
+        return;
+      }
+      if (t1.rem <= 0) t1.rem = t1.total;
+      t1.running = true;
+      renderT1();
+      t1.id = setInterval(() => {
+        t1.rem--;
+        if (t1.rem <= 0) {
+          t1.rem = 0;
+          clearInterval(t1.id);
+          t1.running = false;
+          const d = getDay();
+          d.agencyDone = true;
+          d.slipped = false;
+          saveState();
+          renderAll();
+          showToast('10m 断AI 完成 ✓');
+        } else {
+          renderT1();
+        }
+      }, 1000);
+    });
+
+    document.getElementById('c1-reset-btn').addEventListener('click', () => {
+      clearInterval(t1.id);
+      t1.running = false;
+      t1.rem = 10 * 60;
+      renderT1();
+    });
+
+    // ==================== Card 2 交互 ====================
+    document.getElementById('c2-task').addEventListener('input', (e) => {
+      getDay().closureTask = e.target.value;
+      saveState();
+    });
+
+    document.getElementById('c2-stamp-btn').addEventListener('click', () => {
+      const d = getDay();
+      d.closureDone = !d.closureDone;
+      saveState();
+      renderAll();
+      if (d.closureDone) {
+        const btn = document.getElementById('c2-stamp-btn');
+        btn.classList.add('anim-stamp');
+        setTimeout(() => btn.classList.remove('anim-stamp'), 450);
+        showToast('今日闭环 ✓');
+      }
+    });
+
+    // ==================== 底部触控刻度盘 ====================
+    const TICK_W = 14;
+    const rulerTrack = document.getElementById('rulerTrack');
+    const rulerViewport = document.getElementById('rulerViewport');
+
+    function buildRuler() {
+      let html = '';
+      for (let i = 1; i <= 30; i++) {
+        const isMajor = (i === 1 || i % 5 === 0);
+        html += `<div class="ruler-tick" data-day="${i}">
+          <span class="w-[1.5px] rounded-full ${isMajor ? 'h-4 bg-[#12332E]/45' : 'h-2.5 bg-[#12332E]/20'}"></span>
+        </div>`;
+      }
+      rulerTrack.innerHTML = html;
+    }
+
+    function updateRulerPosition(isDragging, customOffset = 0) {
+      const offset = -((appState.currentDay - 1) * TICK_W + TICK_W / 2) + customOffset;
+      rulerTrack.classList.toggle('dragging', isDragging);
+      rulerTrack.style.transform = `translateX(${offset}px)`;
+      document.getElementById('rulerLabel').textContent = `Day ${pad2(appState.currentDay)}`;
+    }
+
+    let dragStartX = 0;
+    let dragStartDay = 1;
+    let isDraggingRuler = false;
+    let movedDuringDrag = false;
+
+    function onRulerDown(clientX) {
+      isDraggingRuler = true;
+      movedDuringDrag = false;
+      dragStartX = clientX;
+      dragStartDay = appState.currentDay;
+      rulerTrack.classList.add('dragging');
+    }
+
+    function onRulerMove(clientX) {
+      if (!isDraggingRuler) return;
+      const dx = clientX - dragStartX;
+      if (Math.abs(dx) > 4) movedDuringDrag = true;
+      const deltaDays = Math.round(-dx / TICK_W);
+      const nextDay = Math.max(1, Math.min(30, dragStartDay + deltaDays));
+      if (nextDay !== appState.currentDay) {
+        appState.currentDay = nextDay;
+        saveState();
+        renderAll();
+      } else {
+        updateRulerPosition(true, dx + deltaDays * TICK_W);
+      }
+    }
+
+    function onRulerUp(clientX) {
+      if (!isDraggingRuler) return;
+      isDraggingRuler = false;
+      if (!movedDuringDrag) {
+        // 轻点左/右半区微调 ±1 天
+        const rect = rulerViewport.getBoundingClientRect();
+        const mid = rect.left + rect.width / 2;
+        if (clientX < mid - 12 && appState.currentDay > 1) {
+          appState.currentDay--;
+          saveState();
+          renderAll();
+        } else if (clientX > mid + 12 && appState.currentDay < 30) {
+          appState.currentDay++;
+          saveState();
+          renderAll();
+        }
+      }
+      updateRulerPosition(false);
+    }
+
+    rulerViewport.addEventListener('mousedown', e => onRulerDown(e.clientX));
+    window.addEventListener('mousemove', e => onRulerMove(e.clientX));
+    window.addEventListener('mouseup', e => onRulerUp(e.clientX));
+
+    rulerViewport.addEventListener('touchstart', e => onRulerDown(e.touches[0].clientX), { passive: true });
+    window.addEventListener('touchmove', e => { if (isDraggingRuler) onRulerMove(e.touches[0].clientX); }, { passive: true });
+    window.addEventListener('touchend', e => { if (isDraggingRuler) onRulerUp(e.changedTouches[0].clientX); });
+
+    // ==================== 停机坪 Sheet ====================
+    const parkingSheet = document.getElementById('parkingSheet');
+    document.getElementById('openParkingBtn').addEventListener('click', () => {
+      renderParking();
+      parkingSheet.classList.add('open');
+    });
+    document.getElementById('closeParkingBtn').addEventListener('click', () => {
+      parkingSheet.classList.remove('open');
+    });
+
+    document.getElementById('parkingForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('parkingInput');
+      const text = input.value.trim();
+      if (!text) return;
+      appState.parked.unshift({
+        id: Date.now().toString(36),
+        text,
+        createdAt: Date.now(),
+        day: appState.currentDay
+      });
+      input.value = '';
+      saveState();
+      renderParking();
+      renderAll();
+    });
+
+    function renderParking() {
+      const list = document.getElementById('parkingList');
+      document.getElementById('parkingCountLabel').textContent = appState.parked.length;
+      if (appState.parked.length === 0) {
+        list.innerHTML = `<div class="pt-16 text-center text-[13px] font-semibold text-[#8A908A]">空空如也 *</div>`;
+        return;
+      }
+      const now = Date.now();
+      list.innerHTML = appState.parked.map((item, i) => {
+        const remMs = Math.max(0, 24 * 3600000 - (now - item.createdAt));
+        const unlocked = remMs === 0;
+        const hrs = Math.floor(remMs / 3600000);
+        const mins = Math.floor((remMs % 3600000) / 60000);
+        const tapeColor = i % 2 === 0 ? '#F7EC28' : '#22D87A';
+        return `
+          <div class="relative bg-white rounded-2xl border border-[#12332E]/8 px-4 py-3.5 shadow-[0_2px_10px_rgba(18,51,46,0.03)] flex items-center justify-between gap-3">
+            <span class="tape-strip" style="background:${tapeColor}"></span>
+            <p class="text-[14px] font-bold text-[#12332E] leading-snug break-all">${escHtml(item.text)}</p>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums ${
+                unlocked ? 'bg-[#22D87A] text-[#12332E]' : 'bg-[#F6F6F1] text-[#8A908A]'
+              }">${unlocked ? '可解锁' : `${pad2(hrs)}:${pad2(mins)}`}</span>
+              <button data-del-park="${item.id}" class="w-6 h-6 rounded-full text-[#8A908A] hover:text-[#F24E22] flex items-center justify-center text-base leading-none">×</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('parkingList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-del-park]');
+      if (!btn) return;
+      appState.parked = appState.parked.filter(x => x.id !== btn.dataset.delPark);
+      saveState();
+      renderParking();
+      renderAll();
+    });
+
+    // ==================== 30天贴纸册 Sheet ====================
+    const albumSheet = document.getElementById('albumSheet');
+    document.getElementById('openAlbumBtn').addEventListener('click', () => {
+      renderAlbum();
+      albumSheet.classList.add('open');
+    });
+    document.getElementById('closeAlbumBtn').addEventListener('click', () => {
+      albumSheet.classList.remove('open');
+    });
+
+    function renderAlbum() {
+      const grid = document.getElementById('albumGrid');
+      let fullCount = 0;
+      let html = '';
+      for (let i = 1; i <= 30; i++) {
+        const d = appState.days[i] || defaultDay(i);
+        const doneCount = (d.anchorDone ? 1 : 0) + (d.agencyDone ? 1 : 0) + (d.closureDone ? 1 : 0);
+        const isCurrent = i === appState.currentDay;
+        if (doneCount === 3) {
+          fullCount++;
+          const tilt = (i % 2 === 0 ? 4 : -4);
+          html += `
+            <button data-pick-day="${i}" class="aspect-square rounded-2xl bg-white border ${isCurrent ? 'border-[#F24E22] ring-2 ring-[#F24E22]/25' : 'border-[#12332E]/10'} flex flex-col items-center justify-center relative shadow-[0_2px_8px_rgba(18,51,46,0.04)] active:scale-92 transition">
+              <div style="transform: rotate(${tilt}deg)">${STICKERS[(i - 1) % STICKERS.length]}</div>
+              <span class="absolute bottom-1 right-1.5 text-[9px] font-bold text-[#8A908A] tabular-nums">${pad2(i)}</span>
+            </button>
+          `;
+        } else {
+          html += `
+            <button data-pick-day="${i}" class="aspect-square rounded-2xl border-[1.5px] border-dashed ${isCurrent ? 'border-[#F24E22] bg-white' : 'border-[#C8C7BE] bg-transparent'} flex flex-col items-center justify-center gap-1.5 active:scale-92 transition">
+              <span class="text-[12px] font-extrabold tabular-nums ${isCurrent ? 'text-[#F24E22]' : 'text-[#8A908A]'}">${pad2(i)}</span>
+              ${doneCount > 0 ? `
+                <div class="flex items-center gap-1">
+                  ${d.anchorDone ? '<span class="w-1.5 h-1.5 rounded-full bg-[#F7EC28] border border-[#12332E]/25"></span>' : ''}
+                  ${d.agencyDone ? '<span class="w-1.5 h-1.5 rounded-full bg-[#22D87A]"></span>' : ''}
+                  ${d.closureDone ? '<span class="w-1.5 h-1.5 rounded-full bg-[#F24E22]"></span>' : ''}
+                </div>
+              ` : ''}
+            </button>
+          `;
+        }
+      }
+      grid.innerHTML = html;
+      document.getElementById('albumCountLabel').textContent = `${fullCount} / 30`;
+    }
+
+    document.getElementById('albumGrid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-day]');
+      if (!btn) return;
+      appState.currentDay = Number(btn.dataset.pickDay);
+      saveState();
+      renderAll();
+      albumSheet.classList.remove('open');
+    });
+
+    // ==================== 2m 复位 Overlay ====================
+    const resetOverlay = document.getElementById('resetOverlay');
+
+    function openResetOverlay() {
+      clearInterval(tReset.id);
+      tReset.running = false;
+      tReset.rem = 120;
+      document.getElementById('resetTimerDisplay').textContent = '02:00';
+      document.getElementById('resetActionBtn').textContent = '开始';
+      resetOverlay.classList.add('open');
+    }
+
+    document.getElementById('openResetBtn').addEventListener('click', openResetOverlay);
+    document.getElementById('closeResetBtn').addEventListener('click', () => {
+      clearInterval(tReset.id);
+      tReset.running = false;
+      resetOverlay.classList.remove('open');
+    });
+
+    document.getElementById('resetActionBtn').addEventListener('click', () => {
+      const btn = document.getElementById('resetActionBtn');
+      if (tReset.rem === 0 || btn.textContent === '回来了') {
+        clearInterval(tReset.id);
+        tReset.running = false;
+        resetOverlay.classList.remove('open');
+        showToast('已复位 *');
+        return;
+      }
+      if (tReset.running) {
+        clearInterval(tReset.id);
+        tReset.running = false;
+        btn.textContent = '继续';
+        return;
+      }
+      tReset.running = true;
+      btn.textContent = '回来了';
+      tReset.id = setInterval(() => {
+        tReset.rem--;
+        document.getElementById('resetTimerDisplay').textContent = fmtMMSS(Math.max(0, tReset.rem));
+        if (tReset.rem <= 0) {
+          clearInterval(tReset.id);
+          tReset.running = false;
+          btn.textContent = '回来了';
+        }
+      }, 1000);
+    });
+
+    // ==================== 一键复制 4 行复盘 ====================
+    document.getElementById('copyLogBtn').addEventListener('click', () => {
+      const d = getDay();
+      const parkedToday = appState.parked.filter(x => x.day === appState.currentDay).length;
+      const agencyTxt = d.agencyDone
+        ? '是'
+        : (d.slipped ? `否（触发：${(d.slipTags || []).join('、') || '无'}）` : '否');
+
+      const text = [
+        `【Day ${appState.currentDay} / 30】`,
+        `1. 锚点执行：念头 ${d.ideaTime || '__:__'} → 开始 ${d.startTime || '__:__'} → 停止 ${d.stopTime || '__:__'}（任务：${d.task || '______'}）`,
+        `2. 主体守护：前10分钟纯手搓 [ ${agencyTxt} ]`,
+        `3. 今日闭环：${d.closureTask || '______'}`,
+        `4. 停机坪：忍住没开 ${parkedToday} 个新坑`
+      ].join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已复制 *');
+      } catch (e) {}
+      document.body.removeChild(ta);
+    });
+
+    // ==================== GitHub Gist 云端自动同步 ====================
+    const syncState = {
+      status: 'gray', // 'gray' | 'yellow' | 'green'
+      message: '未配置 Token，当前仅保存在本机浏览器。',
+      debounceId: null,
+      busy: false
+    };
+
+    function getSyncToken() {
+      try { return (localStorage.getItem(SYNC_TOKEN_KEY) || '').trim(); } catch (e) { return ''; }
+    }
+    function setSyncToken(t) {
+      try {
+        if (t) localStorage.setItem(SYNC_TOKEN_KEY, t.trim());
+        else localStorage.removeItem(SYNC_TOKEN_KEY);
+      } catch (e) {}
+    }
+    function getSyncGistId() {
+      try { return (localStorage.getItem(SYNC_GIST_ID_KEY) || '').trim(); } catch (e) { return ''; }
+    }
+    function setSyncGistId(id) {
+      try {
+        if (id) localStorage.setItem(SYNC_GIST_ID_KEY, id.trim());
+        else localStorage.removeItem(SYNC_GIST_ID_KEY);
+      } catch (e) {}
+    }
+
+    function setSyncUI(status, message) {
+      syncState.status = status;
+      if (message) syncState.message = message;
+      const colorMap = {
+        gray: 'bg-[#A3A8A3]',
+        yellow: 'bg-[#F5B700]',
+        green: 'bg-[#22D87A]'
+      };
+      const dot = document.getElementById('syncDot');
+      const modalDot = document.getElementById('syncModalDot');
+      const pulse = status === 'yellow' && syncState.busy ? ' sync-dot-pulse' : '';
+      const cls = `w-2.5 h-2.5 rounded-full transition-colors ${colorMap[status] || colorMap.gray}${pulse}`;
+      if (dot) dot.className = cls;
+      if (modalDot) modalDot.className = cls;
+      const textEl = document.getElementById('syncStatusText');
+      if (textEl) textEl.textContent = syncState.message;
+
+      const hasToken = !!getSyncToken();
+      const gistId = getSyncGistId();
+      const nowBtn = document.getElementById('syncNowBtn');
+      const footer = document.getElementById('syncFooterActions');
+      const link = document.getElementById('syncGistLink');
+      if (nowBtn) nowBtn.classList.toggle('hidden', !hasToken);
+      if (footer) footer.classList.toggle('hidden', !hasToken);
+      if (link) {
+        if (gistId) {
+          link.href = `https://gist.github.com/${gistId}`;
+          link.classList.remove('invisible');
+        } else {
+          link.classList.add('invisible');
+        }
+      }
+    }
+
+    function buildSyncPayload() {
+      return {
+        version: 2,
+        updated_at: appState.updated_at || Date.now(),
+        currentDay: appState.currentDay,
+        days: appState.days,
+        parked: appState.parked
+      };
+    }
+
+    function parseTimestamp(val) {
+      if (typeof val === 'number' && !Number.isNaN(val)) return val;
+      if (typeof val === 'string') {
+        const ms = Date.parse(val);
+        if (!Number.isNaN(ms)) return ms;
+      }
+      return 0;
+    }
+
+    async function ghFetch(url, token, options = {}) {
+      const headers = Object.assign({
+        'Accept': 'application/vnd.github+json',
+        'Authorization': `Bearer ${token}`
+      }, options.headers || {});
+      return fetch(url, Object.assign({ cache: 'no-store' }, options, { headers }));
+    }
+
+    async function ensureGist(token) {
+      const cachedId = getSyncGistId();
+      if (cachedId) return { gistId: cachedId, created: false };
+
+      // 查找账号下描述为 "loop30-sync-data" 的私有 Gist
+      const listRes = await ghFetch('https://api.github.com/gists?per_page=100', token);
+      if (listRes.status === 401) throw new Error('TOKEN_INVALID');
+      if (!listRes.ok) throw new Error(`HTTP_${listRes.status}`);
+      const gists = await listRes.json();
+      const found = Array.isArray(gists) && gists.find(g =>
+        !g.public && (g.description === GIST_DESC || (g.files && g.files[GIST_FILENAME] && g.description === GIST_DESC))
+      );
+      if (found && found.id) {
+        setSyncGistId(found.id);
+        return { gistId: found.id, created: false };
+      }
+
+      // 找不到则自动创建私有 Gist
+      if (!appState.updated_at) {
+        appState.updated_at = Date.now();
+        saveState(false);
+      }
+      const createRes = await ghFetch('https://api.github.com/gists', token, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          description: GIST_DESC,
+          public: false,
+          files: {
+            [GIST_FILENAME]: {
+              content: JSON.stringify(buildSyncPayload(), null, 2)
+            }
+          }
+        })
+      });
+      if (createRes.status === 401) throw new Error('TOKEN_INVALID');
+      if (!createRes.ok) throw new Error(`HTTP_${createRes.status}`);
+      const created = await createRes.json();
+      setSyncGistId(created.id);
+      return { gistId: created.id, created: true };
+    }
+
+    function applyCloudState(cloudData, cloudTs) {
+      if (cloudData.days && typeof cloudData.days === 'object') {
+        appState.days = cloudData.days;
+      }
+      if (Array.isArray(cloudData.parked)) {
+        appState.parked = cloudData.parked;
+      }
+      if (typeof cloudData.currentDay === 'number' && cloudData.currentDay >= 1 && cloudData.currentDay <= 30) {
+        appState.currentDay = cloudData.currentDay;
+      }
+      appState.updated_at = cloudTs;
+      saveState(false);
+      renderAll();
+      if (parkingSheet.classList.contains('open')) renderParking();
+      if (albumSheet.classList.contains('open')) renderAlbum();
+    }
+
+    async function pushToCloud({ silent = true } = {}) {
+      const token = getSyncToken();
+      if (!token) {
+        setSyncUI('gray', '未配置 Token，当前仅保存在本机浏览器。');
+        return false;
+      }
+      if (!navigator.onLine) {
+        setSyncUI('yellow', '当前离线，联网后将自动同步。');
+        return false;
+      }
+      syncState.busy = true;
+      setSyncUI('yellow', '正在上传到私有 Gist...');
+      try {
+        const { gistId, created } = await ensureGist(token);
+        if (!created) {
+          const patchRes = await ghFetch(`https://api.github.com/gists/${gistId}`, token, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              description: GIST_DESC,
+              files: {
+                [GIST_FILENAME]: {
+                  content: JSON.stringify(buildSyncPayload(), null, 2)
+                }
+              }
+            })
+          });
+          if (patchRes.status === 404) {
+            setSyncGistId('');
+            syncState.busy = false;
+            return await pushToCloud({ silent });
+          }
+          if (patchRes.status === 401) throw new Error('TOKEN_INVALID');
+          if (!patchRes.ok) throw new Error(`HTTP_${patchRes.status}`);
+        }
+        syncState.busy = false;
+        setSyncUI('green', `已同步 · ${nowHHMM()}`);
+        if (!silent) showToast('已同步到云端 ✓');
+        return true;
+      } catch (err) {
+        syncState.busy = false;
+        if (err && err.message === 'TOKEN_INVALID') {
+          setSyncUI('yellow', 'Token 无效或缺少 gist 权限，请重新填写。');
+        } else {
+          setSyncUI('yellow', '同步失败（网络或权限异常），稍后自动重试。');
+        }
+        if (!silent) showToast('同步失败');
+        return false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!getSyncToken()) return;
+      clearTimeout(syncState.debounceId);
+      setSyncUI('yellow', '有本地更新，等待同步...');
+      syncState.debounceId = setTimeout(() => {
+        pushToCloud({ silent: true });
+      }, 1000);
+    }
+
+    async function pullFromCloud({ silent = true } = {}) {
+      const token = getSyncToken();
+      if (!token) {
+        setSyncUI('gray', '未配置 Token，当前仅保存在本机浏览器。');
+        return;
+      }
+      if (!navigator.onLine) {
+        setSyncUI('yellow', '当前离线，已优先加载本机数据。');
+        return;
+      }
+      syncState.busy = true;
+      setSyncUI('yellow', '正在检查云端更新...');
+      try {
+        const { gistId, created } = await ensureGist(token);
+        if (created) {
+          syncState.busy = false;
+          setSyncUI('green', `已创建私有 Gist 并同步 · ${nowHHMM()}`);
+          if (!silent) showToast('已创建云端 Gist ✓');
+          return;
+        }
+        const res = await ghFetch(`https://api.github.com/gists/${gistId}`, token);
+        if (res.status === 404) {
+          setSyncGistId('');
+          syncState.busy = false;
+          return await pullFromCloud({ silent });
+        }
+        if (res.status === 401) throw new Error('TOKEN_INVALID');
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files[GIST_FILENAME];
+        let contentStr = fileObj ? fileObj.content : '';
+        if (fileObj && fileObj.truncated && fileObj.raw_url) {
+          const rawRes = await fetch(fileObj.raw_url, { cache: 'no-store' });
+          if (rawRes.ok) contentStr = await rawRes.text();
+        }
+
+        let cloudData = null;
+        if (contentStr) {
+          try { cloudData = JSON.parse(contentStr); } catch (e) {}
+        }
+
+        const localTs = parseTimestamp(appState.updated_at);
+        const cloudTs = cloudData
+          ? (parseTimestamp(cloudData.updated_at) || parseTimestamp(gist.updated_at))
+          : 0;
+
+        syncState.busy = false;
+        if (cloudData && cloudTs > localTs) {
+          applyCloudState(cloudData, cloudTs);
+          setSyncUI('green', `已拉取云端最新数据 · ${nowHHMM()}`);
+          if (!silent) showToast('已更新云端数据 ✓');
+        } else if (localTs > cloudTs) {
+          await pushToCloud({ silent });
+        } else {
+          setSyncUI('green', `已是最新 · ${nowHHMM()}`);
+          if (!silent) showToast('云端已是最新 ✓');
+        }
+      } catch (err) {
+        syncState.busy = false;
+        if (err && err.message === 'TOKEN_INVALID') {
+          setSyncUI('yellow', 'Token 无效或缺少 gist 权限，请重新填写。');
+        } else {
+          setSyncUI('yellow', '拉取云端失败，当前显示本机数据。');
+        }
+        if (!silent) showToast('同步失败');
+      }
+    }
+
+    // 同步弹窗交互
+    const syncModal = document.getElementById('syncModal');
+    const syncTokenInput = document.getElementById('syncTokenInput');
+
+    function openSyncModal() {
+      syncTokenInput.value = getSyncToken();
+      syncTokenInput.type = 'password';
+      document.getElementById('toggleTokenVisBtn').textContent = '显示';
+      setSyncUI(syncState.status, syncState.message);
+      syncModal.classList.add('open');
+      syncModal.setAttribute('aria-hidden', 'false');
+    }
+    function closeSyncModal() {
+      syncModal.classList.remove('open');
+      syncModal.setAttribute('aria-hidden', 'true');
+    }
+
+    document.getElementById('openSyncBtn').addEventListener('click', openSyncModal);
+    document.getElementById('closeSyncBtn').addEventListener('click', closeSyncModal);
+    syncModal.addEventListener('click', (e) => {
+      if (e.target === syncModal) closeSyncModal();
+    });
+
+    document.getElementById('toggleTokenVisBtn').addEventListener('click', () => {
+      const show = syncTokenInput.type === 'password';
+      syncTokenInput.type = show ? 'text' : 'password';
+      document.getElementById('toggleTokenVisBtn').textContent = show ? '隐藏' : '显示';
+    });
+
+    document.getElementById('syncForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = syncTokenInput.value.trim();
+      if (!token) {
+        showToast('请先粘贴 Token');
+        return;
+      }
+      const prevToken = getSyncToken();
+      setSyncToken(token);
+      if (token !== prevToken) setSyncGistId('');
+      await pullFromCloud({ silent: false });
+    });
+
+    document.getElementById('syncNowBtn').addEventListener('click', () => {
+      pullFromCloud({ silent: false });
+    });
+
+    document.getElementById('syncClearBtn').addEventListener('click', () => {
+      clearTimeout(syncState.debounceId);
+      setSyncToken('');
+      setSyncGistId('');
+      syncTokenInput.value = '';
+      setSyncUI('gray', '已断开云同步，数据仍保留在本机。');
+      showToast('已清除 Token');
+    });
+
+    // 从后台切回前台时自动拉取云端 Gist
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && getSyncToken()) {
+        pullFromCloud({ silent: true });
+      }
+    });
+
+    // 离线恢复联网时自动同步
+    window.addEventListener('online', () => {
+      if (getSyncToken()) pullFromCloud({ silent: true });
+    });
+
+    // 每分钟刷新停机坪 24h 倒计时
+    setInterval(() => {
+      if (parkingSheet.classList.contains('open')) renderParking();
+    }, 60000);
+
+    // 启动（本地优先秒开，随后静默云端同步）
+    buildRuler();
+    renderAll();
+    if (getSyncToken()) {
+      pullFromCloud({ silent: true });
+    } else {
+      setSyncUI('gray', '未配置 Token，当前仅保存在本机浏览器。');
+    }
+  </script>
+</body>
+</html>

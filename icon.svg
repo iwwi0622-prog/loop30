@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- 柠檬黄底色（适配 iOS/Android 自动裁切圆角） -->
+  <rect width="512" height="512" fill="#F7EC28"/>
+  <!-- 极淡纸感内框装饰 -->
+  <rect x="28" y="28" width="456" height="456" rx="92" stroke="#12332E" stroke-opacity="0.08" stroke-width="6"/>
+
+  <!-- 右上角手绘有机朱红星号 * -->
+  <g transform="translate(364 84) scale(2.6)" stroke="#F24E22" stroke-width="3.2" stroke-linecap="round">
+    <path d="M12 3.5 C12.3 9, 11.7 15, 12 20.5"/>
+    <path d="M4.5 8 C9.5 10.5, 14.5 13.5, 19.5 16"/>
+    <path d="M19.5 7.5 C14.5 10.8, 9.5 13.8, 4.5 16.5"/>
+  </g>
+
+  <!-- 居中手绘条纹篮子小猫（放大适配图标安全区） -->
+  <g transform="translate(46 92) scale(2.62)">
+    <!-- 红线小尾巴 -->
+    <path d="M126 78 C142 74, 146 58, 136 52 C129 48, 126 57, 133 61" stroke="#F24E22" stroke-width="3.2" stroke-linecap="round"/>
+    <!-- 篮子底座 -->
+    <path d="M28 74 C28 98, 48 106, 80 106 C112 106, 132 98, 132 74 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- 篮子条纹 -->
+    <path d="M46 76 L50 102 M64 76 L66 105 M82 76 L82 106 M100 76 L98 105 M116 76 L112 101" stroke="#F24E22" stroke-width="3" stroke-linecap="round"/>
+    <!-- 篮子边缘 -->
+    <rect x="24" y="66" width="112" height="12" rx="6" fill="#FFFFFF" stroke="#12332E" stroke-width="3.2"/>
+    <!-- 蜷缩的白猫身体 -->
+    <path d="M44 66 C44 46, 66 38, 90 42 C108 45, 118 54, 118 66 Z" fill="#FFFFFF" stroke="#12332E" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- 猫耳朵 -->
+    <path d="M52 46 L48 31 L63 40" fill="#FFFFFF" stroke="#12332E" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M74 39 L84 28 L87 41" fill="#FFFFFF" stroke="#12332E" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- 闭着的惬意小眼睛 -->
+    <path d="M56 54 Q60 58 64 54" stroke="#12332E" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M72 54 Q76 58 80 54" stroke="#12332E" stroke-width="2.8" stroke-linecap="round"/>
+    <!-- 朱红鼻头与小爪 -->
+    <circle cx="68" cy="58" r="2.2" fill="#F24E22"/>
+    <path d="M98 52 C104 50, 108 56, 104 61" stroke="#12332E" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+</svg>
